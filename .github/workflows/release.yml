@@ -62,7 +62,7 @@ jobs:
           $version = cmd /c "smoke\ssh.exe -V 2>&1"
           if ($version -notmatch '^OpenSSH_') { throw "ssh.exe -V printed '$version'" }
           if ((& smoke/ssh.exe -Q key) -notcontains 'ssh-mldsa44-ed25519') { throw 'ssh.exe has no ssh-mldsa44-ed25519' }
-          & smoke/ssh-keygen.exe -q -t mldsa44-ed25519 -N '""' -f smoke/key
+          & smoke/ssh-keygen.exe -q -t mldsa44-ed25519 -N '' -f smoke/key
           if (-not (Test-Path smoke/key.pub)) { throw 'ssh-keygen.exe wrote no key' }
           Remove-Item -Recurse smoke
       - if: startsWith(github.ref, 'refs/tags/')
