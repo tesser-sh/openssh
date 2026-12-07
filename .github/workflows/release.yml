@@ -47,7 +47,7 @@ jobs:
           ls -l out
       - name: Build in Cygwin
         if: runner.os == 'Windows'
-        shell: C:\cygwin\bin\bash.exe --login -eo pipefail '{0}'
+        shell: C:\cygwin\bin\bash.exe --login -eo pipefail -o igncr '{0}'
         run: |
           cd "$(cygpath "$GITHUB_WORKSPACE")"
           sh build.sh client out
