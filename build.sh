@@ -13,7 +13,8 @@ out=$(CDPATH= cd -- "$2" && pwd)
 case $(uname -s) in
   Darwin) platform=darwin; export MACOSX_DEPLOYMENT_TARGET=13.0 ;;
   Linux) platform=linux ;;
-  *) echo 'openssh builds on macOS or Linux' >&2; exit 1 ;;
+  CYGWIN*) platform=windows ;;
+  *) echo 'openssh builds on macOS, Linux or Cygwin' >&2; exit 1 ;;
 esac
 case $(uname -m) in
   x86_64) arch=x64 ;;
@@ -23,6 +24,8 @@ esac
 target=$platform-$arch
 [ "$kind" = client ] || [ "$kind" = server ] || { echo "unknown build $kind" >&2; exit 1; }
 [ "$kind" = client ] || [ "$platform" = linux ] || { echo 'the server build is linux only' >&2; exit 1; }
+exe=
+[ "$platform" != windows ] || exe=.exe
 
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 work=$(mktemp -d)
@@ -48,9 +51,13 @@ if [ "$kind" = client ]; then
   fi
   (cd "$work/zlib-$zlib_version" && ./configure --static --prefix="$work/zlib" >/dev/null && make -j4 install >/dev/null)
   cd "$src"
-  ./configure --without-openssl --disable-security-key --with-zlib="$work/zlib" --sysconfdir=/etc/ssh
-  make -j4 ssh ssh-keygen
-  bins="ssh ssh-keygen"
+  if [ "$platform" = windows ]; then
+    ./configure --without-openssl --disable-security-key --with-zlib="$work/zlib" --sysconfdir=/etc/ssh --with-ldflags=-static-libgcc
+  else
+    ./configure --without-openssl --disable-security-key --with-zlib="$work/zlib" --sysconfdir=/etc/ssh
+  fi
+  bins="ssh$exe ssh-keygen$exe"
+  make -j4 $bins
   for b in $bins; do
     strip "$b"
     if [ "$platform" = darwin ]; then
@@ -58,6 +65,10 @@ if [ "$kind" = client ]; then
         case "$lib" in /usr/lib/*|/System/Library/*) ;; *) echo "unexpected dependency: $lib" >&2; exit 1 ;; esac
       done
       codesign --force --sign - "$b"
+    elif [ "$platform" = windows ]; then
+      objdump -p "$b" | awk '/DLL Name:/ {print $3}' | while read -r lib; do
+        case "$lib" in cygwin1.dll|KERNEL32.dll) ;; *) echo "unexpected dependency: $lib" >&2; exit 1 ;; esac
+      done
     else
       file "$b" | grep -q 'statically linked' || { echo "$b is not static" >&2; exit 1; }
     fi
@@ -83,9 +94,28 @@ fi
 
 cp LICENCE "$bundle/"
 if [ "$kind" = client ]; then
-  "$bundle/ssh" -V 2>&1 | grep -q "^OpenSSH_$version" || { echo "ssh does not say OpenSSH_$version" >&2; exit 1; }
+  "$bundle/ssh$exe" -V 2>&1 | grep -q "^OpenSSH_$version" || { echo "ssh does not say OpenSSH_$version" >&2; exit 1; }
+  if [ "$platform" = windows ]; then
+    cygwin=$(cygcheck -c -d cygwin | awk '$1 == "cygwin" {print $2}')
+    cygwin_src=cygwin-$cygwin-src.tar.xz
+    mirror=https://mirrors.kernel.org/sourceware/cygwin/src/release/cygwin
+    curl --fail --location --retry 3 -o "$work/$cygwin_src" "$mirror/$cygwin_src"
+    cygwin_sha512=$(curl --fail --location --retry 3 "$mirror/sha512.sum" | awk -v f="$cygwin_src" '$2 == f {print $1}')
+    [ -n "$cygwin_sha512" ] && [ "$(sha512sum "$work/$cygwin_src" | awk '{print $1}')" = "$cygwin_sha512" ] || { echo "$cygwin_src checksum mismatch" >&2; exit 1; }
+    cp "$work/$cygwin_src" "$out/"
+    cp /usr/bin/cygwin1.dll "$bundle/"
+    mkdir "$bundle/cygwin"
+    cp /usr/share/doc/Cygwin/CYGWIN_LICENSE /usr/share/doc/common-licenses/LGPL-3.0 /usr/share/doc/common-licenses/GPL-3.0 "$bundle/cygwin/"
+    printf '%s\n' \
+      "cygwin1.dll is the Cygwin DLL $cygwin, unmodified, as installed by Cygwin's setup on the day of this build." \
+      "ssh.exe and ssh-keygen.exe are linked against it and need it next to them." \
+      "Its licence is CYGWIN_LICENSE: the LGPL version 3 or later (LGPL-3.0, which adds to GPL-3.0) with a linking exception." \
+      "Its source is $cygwin_src (sha512 $cygwin_sha512)," \
+      "published with every release at https://github.com/tesser-sh/openssh/releases and by Cygwin at $mirror/" > "$bundle/cygwin/NOTICE"
+    bins="$bins cygwin1.dll cygwin"
+  fi
   COPYFILE_DISABLE=1 tar -czf "$out/ssh-$target.tar.gz" -C "$bundle" LICENCE $bins
-  cp "$bundle/ssh" "$out/ssh-$target"
+  cp "$bundle/ssh$exe" "$out/ssh-$target$exe"
 else
   "$bundle/sbin/sshd" -V 2>&1 | grep -q "^OpenSSH_$version" || { echo "sshd does not say OpenSSH_$version" >&2; exit 1; }
   COPYFILE_DISABLE=1 tar -czf "$out/sshd-$target.tar.gz" -C "$bundle" LICENCE $bins

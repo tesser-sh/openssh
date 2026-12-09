@@ -17,6 +17,7 @@ jobs:
           - { target: linux-x64, runner: ubuntu-24.04, server: true }
           - { target: linux-arm64, runner: ubuntu-24.04-arm, server: true }
           - { target: darwin-arm64, runner: macos-15, server: false }
+          - { target: windows-x64, runner: windows-2025, server: false }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     permissions:
@@ -24,16 +25,46 @@ jobs:
       id-token: write
       attestations: write
     steps:
+      - if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - name: Toolchain
         if: matrix.server
         run: sudo apt-get update -qq && sudo apt-get install -y -qq musl-tools libpam0g-dev libssl-dev zlib1g-dev
+      - name: Cygwin
+        if: runner.os == 'Windows'
+        uses: cygwin/cygwin-install-action@5a1b0cd107181fa6bb6bf3f90d500f4fb3132f18 # v7.0.0
+        with:
+          install-dir: C:\cygwin
+          add-to-path: false
+          packages: gcc-core make binutils curl gnupg2 perl
       - name: Build
+        if: runner.os != 'Windows'
         run: |
           set -eu
           sh build.sh client out
           if [ "${{ matrix.server }}" = true ]; then sh build.sh server out; fi
           ls -l out
+      - name: Build in Cygwin
+        if: runner.os == 'Windows'
+        shell: C:\cygwin\bin\bash.exe --login -eo pipefail -o igncr '{0}'
+        run: |
+          cd "$(cygpath "$GITHUB_WORKSPACE")"
+          sh build.sh client out
+          ls -l out
+      - name: Run it without Cygwin installed
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory smoke | Out-Null
+          tar -xzf out/ssh-windows-x64.tar.gz -C smoke
+          $version = cmd /c "smoke\ssh.exe -V 2>&1"
+          if ($version -notmatch '^OpenSSH_') { throw "ssh.exe -V printed '$version'" }
+          if ((& smoke/ssh.exe -Q key) -notcontains 'ssh-mldsa44-ed25519') { throw 'ssh.exe has no ssh-mldsa44-ed25519' }
+          & smoke/ssh-keygen.exe -q -t mldsa44-ed25519 -N '' -f smoke/key
+          if (-not (Test-Path smoke/key.pub)) { throw 'ssh-keygen.exe wrote no key' }
+          Remove-Item -Recurse smoke
       - if: startsWith(github.ref, 'refs/tags/')
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
