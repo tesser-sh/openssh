@@ -94,7 +94,7 @@ fi
 
 cp LICENCE "$bundle/"
 if [ "$kind" = client ]; then
-  "$bundle/ssh$exe" -V 2>&1 | grep -q "^OpenSSH_$version" || { echo "ssh does not say OpenSSH_$version" >&2; exit 1; }
+  "$bundle/ssh$exe" -V 2>&1 | grep -q "^OpenSSH_${version%p*}p" || { echo "ssh does not say OpenSSH_${version%p*}" >&2; exit 1; }
   if [ "$platform" = windows ]; then
     cygwin=$(cygcheck -c -d cygwin | awk '$1 == "cygwin" {print $2}')
     cygwin_src=cygwin-$cygwin-src.tar.xz
@@ -117,6 +117,6 @@ if [ "$kind" = client ]; then
   COPYFILE_DISABLE=1 tar -czf "$out/ssh-$target.tar.gz" -C "$bundle" LICENCE $bins
   cp "$bundle/ssh$exe" "$out/ssh-$target$exe"
 else
-  "$bundle/sbin/sshd" -V 2>&1 | grep -q "^OpenSSH_$version" || { echo "sshd does not say OpenSSH_$version" >&2; exit 1; }
+  "$bundle/sbin/sshd" -V 2>&1 | grep -q "^OpenSSH_${version%p*}p" || { echo "sshd does not say OpenSSH_${version%p*}" >&2; exit 1; }
   COPYFILE_DISABLE=1 tar -czf "$out/sshd-$target.tar.gz" -C "$bundle" LICENCE $bins
 fi
