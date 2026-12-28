@@ -1,8 +1,8 @@
 #!/bin/sh
 set -eu
 
-version=10.6p2
-sha256=9ae44872090cf2f06b3cf9ff147e7f16f309671340763ed2f99248398ae29d5b
+version=10.7p1
+sha256=16f91007ae0b9730bafaa2d5f2ecf085e03e815d2c4283c325b4bfbb20d12460
 signer=7168B983815A5EEF59A4ADFD2A3F414E736060BA
 zlib_version=1.4
 zlib_sha256=02dd159783677a749c04adbdd02b55b8a2bcc7e054f51b76b549199a916ad584
@@ -94,7 +94,7 @@ fi
 
 cp LICENCE "$bundle/"
 if [ "$kind" = client ]; then
-  "$bundle/ssh$exe" -V 2>&1 | grep -q "^OpenSSH_$version" || { echo "ssh does not say OpenSSH_$version" >&2; exit 1; }
+  "$bundle/ssh$exe" -V 2>&1 | grep -q "^OpenSSH_${version%p*}p" || { echo "ssh does not say OpenSSH_${version%p*}" >&2; exit 1; }
   if [ "$platform" = windows ]; then
     cygwin=$(cygcheck -c -d cygwin | awk '$1 == "cygwin" {print $2}')
     cygwin_src=cygwin-$cygwin-src.tar.xz
@@ -117,6 +117,6 @@ if [ "$kind" = client ]; then
   COPYFILE_DISABLE=1 tar -czf "$out/ssh-$target.tar.gz" -C "$bundle" LICENCE $bins
   cp "$bundle/ssh$exe" "$out/ssh-$target$exe"
 else
-  "$bundle/sbin/sshd" -V 2>&1 | grep -q "^OpenSSH_$version" || { echo "sshd does not say OpenSSH_$version" >&2; exit 1; }
+  "$bundle/sbin/sshd" -V 2>&1 | grep -q "^OpenSSH_${version%p*}p" || { echo "sshd does not say OpenSSH_${version%p*}" >&2; exit 1; }
   COPYFILE_DISABLE=1 tar -czf "$out/sshd-$target.tar.gz" -C "$bundle" LICENCE $bins
 fi
